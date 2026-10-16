@@ -1,0 +1,33 @@
+- [ ] Theory support
+    - [x] Bool theory support
+    - [x] Int theory support
+    - [x] Array theory support
+    - [x] Real theory support
+    - [x] Mixed Real/Int theory support
+    - [x] BV theory support
+    - [ ] FP theory support
+    - [ ] String theory support
+    - [ ] RegExp theory support
+    - [x] ADT support
+- [x] Expression printer (s-expr)
+- [x] Structural expression simplifier
+- [x] Expression evaluator
+- [x] Expression substituter
+- [ ] Expression normalizer
+    - [ ] nnf
+    - [ ] cnf
+    - [ ] dnf
+    - [ ] prenex
+- [ ] Expression canonicalizer
+- [x] Z3 solver support
+- [ ] CVC5 solver support
+- [x] Model freezing in presence of function/arry interpretations
+- [ ] Bitwuzla solver support
+- [ ] Yices2 solver support
+- [x] Support for quantifier elimination
+- [ ] Support for interpolation
+- [x] Support for unsat core
+- [ ] Parsers
+    - [x] SMT-LIB script parser
+    - [ ] DIMACS
+- [ ] Add support for ite elimination of any type (not only Bool)
