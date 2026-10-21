@@ -132,6 +132,51 @@ namespace termface::solvers::z3 {
       EXPECT_EQ(result.interpolant, nullptr);
     }
 
+    TEST(Z3Interpolator, ReturnsCanonicalInterpolantsForFalsePartitions) {
+      core::Context context;
+      Interpolator interpolator(context);
+      auto p = context.Bool.constant("p");
+      auto no = context.Bool.False();
+
+      auto false_a = interpolator.interpolate(no, p);
+      expect_interpolant(context, no, p, false_a);
+      EXPECT_EQ(false_a.interpolant, context.Bool.False());
+
+      auto false_b = interpolator.interpolate(p, no);
+      expect_interpolant(context, p, no, false_b);
+      EXPECT_EQ(false_b.interpolant, context.Bool.True());
+
+      // Either constant is valid when both partitions are false; prefer the B=false rule.
+      auto both_false = interpolator.interpolate(no, no);
+      expect_interpolant(context, no, no, both_false);
+      EXPECT_EQ(both_false.interpolant, context.Bool.True());
+    }
+
+    TEST(Z3Interpolator, HandlesFalsePartitionsWithOtherwiseUnsupportedInputs) {
+      core::Context context;
+      Interpolator interpolator(context);
+      auto x = context.Int.constant("x");
+      auto quantified = context.forall({x}, context.eq(x, x));
+      auto function = context.UF.constant("f", {context.Int.sort()}, context.Int.sort());
+      auto application = context.eq(context.apply(function, {x}), x);
+      auto no = context.Bool.False();
+
+      for(const auto &formula: {quantified, application}) {
+        auto false_a = interpolator.interpolate(no, formula);
+        expect_interpolant(context, no, formula, false_a);
+        EXPECT_EQ(false_a.interpolant, context.Bool.False());
+
+        auto false_b = interpolator.interpolate(formula, no);
+        expect_interpolant(context, formula, no, false_b);
+        EXPECT_EQ(false_b.interpolant, context.Bool.True());
+      }
+      EXPECT_THROW(interpolator.interpolate(no, nullptr), std::invalid_argument);
+      EXPECT_THROW(interpolator.interpolate(nullptr, no), std::invalid_argument);
+      core::Context foreign;
+      EXPECT_THROW(interpolator.interpolate(no, foreign.Bool.True()), std::invalid_argument);
+      EXPECT_THROW(interpolator.interpolate(foreign.Bool.True(), no), std::invalid_argument);
+    }
+
     TEST(Z3Interpolator, HandlesContradictoryPartitionsWithDisjointSymbols) {
       core::Context context;
       Interpolator interpolator(context);
