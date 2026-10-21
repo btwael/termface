@@ -9,6 +9,7 @@ add_library(termface.core STATIC
     expr.cc
     free_variables.cc
     function.cc
+    interpolator.cc
     model.cc
     printer.cc
     simplifier.cc

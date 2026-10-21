@@ -31,6 +31,7 @@ include(GoogleTest)
 gtest_discover_tests(termface.core.tests)
 
 add_executable(termface.z3.tests
+    solvers/z3_interpolator_tests.cc
     solvers/z3_tests.cc)
 
 target_link_libraries(termface.z3.tests

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "termface/core/context.hh"
+#include "termface/core/interpolator.hh"
 #include "termface/core/solver.hh"
 
 namespace termface {
@@ -27,6 +28,10 @@ namespace termface {
 
   //*-- Solver
   using Solver = core::Solver;
+
+  //*-- Interpolator
+  using Interpolator = core::Interpolator;
+  using InterpolationResult = core::InterpolationResult;
 
   //*-- Model
   using Model = core::Model;

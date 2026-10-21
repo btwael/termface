@@ -4,6 +4,7 @@
 add_library(termface.solver.z3 STATIC
     expr_decoder.cc
     expr_encoder.cc
+    interpolator.cc
     model.cc
     model_decoder.cc
     solver.cc)

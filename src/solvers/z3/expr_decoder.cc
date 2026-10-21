@@ -28,7 +28,7 @@ namespace termface::solvers::z3 {
     if(auto original = _encoder.original_constant(expr)) { return original; }
     if(expr.is_var()) { throw std::logic_error("cannot decode a free Z3 bound variable"); }
     if(expr.is_quantifier()) {
-      throw std::logic_error("Z3 did not eliminate every quantifier from the formula: " + expr.to_string());
+      throw std::logic_error("cannot decode a quantified Z3 expression: " + expr.to_string());
     }
     if(expr.is_true()) { return _context.Bool.True(); }
     if(expr.is_false()) { return _context.Bool.False(); }
@@ -56,6 +56,19 @@ namespace termface::solvers::z3 {
     if(!expr.is_app()) { throw std::logic_error("unsupported Z3 expression: " + expr.to_string()); }
 
     auto kind = expr.decl().decl_kind();
+    if(kind == Z3_OP_DT_IS || kind == Z3_OP_DT_RECOGNISER) {
+      _require_arity(expr, 1);
+      if(auto enumeration = _encoder.enum_sort(expr.arg(0).get_sort())) {
+        for(std::size_t i = 0; i < enumeration->members().size(); ++i) {
+          ::z3::func_decl recognizer(expr.ctx(), Z3_get_datatype_sort_recognizer(
+                                                    expr.ctx(), expr.arg(0).get_sort(), static_cast<unsigned>(i)));
+          if(::z3::eq(expr.decl(), recognizer)) {
+            auto member = std::make_shared<core::EnumValue>(enumeration, i, _context)->expr();
+            return _context.eq(decode(expr.arg(0)), std::move(member));
+          }
+        }
+      }
+    }
     if(auto operation = _encoder.datatype_operation(expr.decl())) {
       core::DatatypeType datatype(operation->sort, _context);
       if(operation->kind == ExprEncoder::DatatypeOperation::Kind::constructor) {
@@ -162,7 +175,7 @@ namespace termface::solvers::z3 {
       return _context.Array.constant(array->index(), decode(expr.arg(0)));
     }
 
-    throw std::logic_error("unsupported Z3 expression produced by quantifier elimination: " + expr.to_string());
+    throw std::logic_error("unsupported solver-produced Z3 expression: " + expr.to_string());
   }
 
   core::Sort ExprDecoder::_decode_sort(const ::z3::sort &sort) const {
