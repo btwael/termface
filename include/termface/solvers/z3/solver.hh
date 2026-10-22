@@ -21,6 +21,7 @@ namespace termface::solvers::z3 {
 
     //*- methods
 
+    void set_timeout(unsigned timeout_ms) override;
     void reset() override;
     void push() override;
     void pop(std::size_t levels = 1) override;
@@ -53,6 +54,7 @@ namespace termface::solvers::z3 {
     ::z3::solver _solver;
 
     bool _unsat_cores;
+    unsigned _timeout_ms = 0;
     mutable std::optional<::z3::model> _last_model;
     std::optional<core::CheckResult> _last_result;
     std::optional<std::vector<core::Expr>> _last_unsat_core;

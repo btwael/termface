@@ -466,6 +466,80 @@ namespace termface::solvers::z3 {
       EXPECT_TRUE(solver.model()->value(y)->equals(context.Int.value("7")));
     }
 
+    TEST(Z3Solver, TimeoutSettingSupportsQEChecksResetAndClone) {
+      core::Context context;
+      Solver solver(context);
+      core::Solver &base = solver;
+      base.set_timeout(1000);
+      auto x = context.Int.constant("x");
+      auto y = context.Int.constant("y");
+      auto formula = context.exists({x}, context.And(context.ge(x, integer(context, "0")),
+                                                     context.eq(y, context.mul(integer(context, "2"), x))));
+      auto eliminated = solver.qe(formula);
+      solver.add(context.distinct(formula, eliminated));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+      auto copy = solver.clone();
+      EXPECT_EQ(copy->check(), core::CheckResult::unsat);
+      copy->reset();
+      copy->set_timeout(0);
+      EXPECT_EQ(copy->check(), core::CheckResult::sat);
+      solver.reset();
+      EXPECT_EQ(solver.check(), core::CheckResult::sat);
+    }
+
+    TEST(Z3Solver, BoundsQuantifierEliminationWithTimeout) {
+      core::Context context;
+      Solver solver(context);
+      solver.set_timeout(1);
+      std::vector<core::Expr> variables;
+      std::vector<core::Expr> bounds;
+      std::vector<core::Expr> summands;
+      for(int i = 0; i < 40; ++i) {
+        auto x = context.fresh_constant("x", context.Int.sort());
+        variables.push_back(x);
+        bounds.push_back(context.And(context.ge(x, integer(context, "0")), context.le(x, integer(context, "1"))));
+        summands.push_back(context.mul(integer(context, std::to_string(2 * i + 3)), x));
+      }
+      auto y = context.Int.constant("y");
+      bounds.push_back(context.eq(y, context.add(summands)));
+      auto formula = context.exists(variables, context.And(bounds));
+      // Z3 may report cancellation directly or return residual quantifiers that
+      // the decoder rejects. Neither path provides a completed QE result.
+      EXPECT_THROW(solver.qe(formula), std::exception);
+      // Cancellation of a tactic must not poison subsequent solver operations.
+      solver.set_timeout(1000);
+      solver.add(context.eq(y, integer(context, "7")));
+      EXPECT_EQ(solver.check(), core::CheckResult::sat);
+    }
+
+    TEST(Z3Solver, TimeoutAppliesToChecksAndSurvivesCloneAndReset) {
+      core::Context context;
+      Solver solver(context);
+      solver.set_timeout(1);
+      // Eleven pigeons cannot occupy ten holes. The Boolean search is large
+      // enough to exceed 1 ms, while encoding the constraints remains cheap.
+      std::vector<std::vector<core::Expr>> pigeons(11);
+      std::vector<core::Expr> constraints;
+      for(auto &pigeon: pigeons) {
+        for(int hole = 0; hole < 10; ++hole) { pigeon.push_back(context.fresh_constant("p", context.Bool.sort())); }
+        constraints.push_back(context.Or(pigeon));
+      }
+      for(int hole = 0; hole < 10; ++hole) {
+        for(std::size_t i = 0; i < pigeons.size(); ++i) {
+          for(std::size_t j = 0; j < i; ++j) {
+            constraints.push_back(context.Not(context.And(pigeons[i][hole], pigeons[j][hole])));
+          }
+        }
+      }
+      solver.add(constraints);
+      EXPECT_EQ(solver.check(), core::CheckResult::unknown);
+      auto copy = solver.clone();
+      EXPECT_EQ(copy->check(), core::CheckResult::unknown);
+      solver.reset();
+      solver.add(constraints);
+      EXPECT_EQ(solver.check({context.Bool.True()}), core::CheckResult::unknown);
+    }
+
     TEST(Z3Solver, EncodesArrayOperations) {
       core::Context context;
       Solver solver(context);

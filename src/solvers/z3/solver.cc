@@ -34,6 +34,7 @@ namespace termface::solvers::z3 {
       : core::Solver(context), _context(context), _solver(_z3_context),
         _unsat_cores(src._unsat_cores),
         _encoder(std::make_unique<ExprEncoder>(context, _z3_context)) {
+    set_timeout(src._timeout_ms);
     std::size_t scope = 0;
     for(std::size_t i = 0; i <= src._assertions.size(); ++i) {
       while(scope < src._scope_limits.size() && src._scope_limits.at(scope) == i) {
@@ -46,8 +47,14 @@ namespace termface::solvers::z3 {
 
   Solver::~Solver() = default;
 
+  void Solver::set_timeout(unsigned timeout_ms) {
+    _timeout_ms = timeout_ms;
+    _solver.set("timeout", timeout_ms);
+  }
+
   void Solver::reset() {
     _solver.reset();
+    set_timeout(_timeout_ms);
     _assertions.clear();
     _tracked_assertions.clear();
     _scope_limits.clear();
@@ -138,6 +145,9 @@ namespace termface::solvers::z3 {
       goal.add(_encoder->encode_formula(formula));
       auto eliminate = ::z3::tactic(_z3_context, "simplify") & ::z3::tactic(_z3_context, "solve-eqs") &
                        ::z3::tactic(_z3_context, "qe");
+      // Solver parameters do not constrain independent tactics. Bound the entire
+      // QE pipeline as well; cancellation follows the existing exception path.
+      if(_timeout_ms != 0) { eliminate = ::z3::try_for(eliminate, _timeout_ms); }
       auto result = eliminate(goal);
 
       ::z3::expr eliminated = _z3_context.bool_val(true);

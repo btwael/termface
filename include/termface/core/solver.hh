@@ -27,6 +27,9 @@ namespace termface::core {
 
     //*- methods
 
+    /// Limits each check and QE call in milliseconds; zero disables the limit.
+    virtual void set_timeout(unsigned timeout_ms) = 0;
+
     virtual void reset() = 0;
 
     virtual void push() = 0;
@@ -47,6 +50,7 @@ namespace termface::core {
     virtual std::vector<Expr> unsat_core() const = 0;
 
     /// Eliminates the outer existential quantifier and returns an equivalent formula.
+    /// Throws if QE times out or its result cannot be represented.
     virtual Expr qe(Expr formula) = 0;
 
     virtual std::unique_ptr<Solver> clone() const = 0;
