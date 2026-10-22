@@ -133,6 +133,11 @@ namespace termface::solvers::z3 {
   core::InterpolationResult Interpolator::interpolate(core::Expr a, core::Expr b) {
     bool supported_a = _validate_formula(a, context());
     bool supported_b = _validate_formula(b, context());
+
+    // Both inputs are validated before handling trivial partitions. Prefer B=false when both are false.
+    if(b->sy_equals(context().Bool.False())) { return {core::CheckResult::unsat, context().Bool.True()}; }
+    if(a->sy_equals(context().Bool.False())) { return {core::CheckResult::unsat, context().Bool.False()}; }
+
     if(!supported_a || !supported_b) {
       return {};
     }

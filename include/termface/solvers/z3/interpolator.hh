@@ -9,7 +9,8 @@ namespace termface::solvers::z3 {
 
   //*-- Interpolator
   /// Binary interpolation through Spacer Horn clauses for quantifier-free formulas.
-  /// Uninterpreted functions and quantified inputs return unknown. Other theories are supported
+  /// A false B returns true; otherwise a false A returns false, after validating both inputs.
+  /// Other inputs containing uninterpreted functions or quantifiers return unknown. Other theories are supported
   /// to the extent Spacer and the expression decoder can handle them; failures return unknown.
   /// Returned interpolants are checked for shared vocabulary and both Craig conditions.
   class Interpolator: public core::Interpolator {
