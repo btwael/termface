@@ -286,7 +286,7 @@ namespace termface::smtlib {
         for(std::size_t i = 0; i < arguments.size(); ++i) {
           substitutions.emplace(binding->parameters[i], arguments[i]);
         }
-        result = _context.substitute(binding->body, std::move(substitutions));
+        result = _context.substitute_free_constants(binding->body, std::move(substitutions));
       } else {
         result = arguments.empty() ? binding->symbol : _context.apply(binding->symbol, std::move(arguments));
       }

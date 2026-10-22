@@ -59,6 +59,30 @@ namespace termface::core {
       EXPECT_EQ(function->to_string(), "(lambda ((x Int)) (+ x 1))");
     }
 
+    TEST(FunctionValue, InstantiatesQuantifiedBodiesWithoutMergingSameNamedVariables) {
+      Context context;
+      auto parameter = context.Bool.constant("x");
+      auto bound = context.Bool.constant("x");
+      auto argument = context.Bool.constant("argument");
+      auto body = context.exists({bound}, context.And(parameter, bound));
+      auto lambda = context.lambda({parameter}, body);
+      auto sort = std::dynamic_pointer_cast<UFSort>(lambda->sort());
+      auto state = std::make_shared<ModelState>(context);
+      auto id = state->reserve_function(context.constant("p", sort), sort);
+      state->define_function(id, {parameter}, body);
+
+      for(const auto &function: std::vector<Value>{lambda, state->function(id)}) {
+        auto result = std::dynamic_pointer_cast<FunctionValue>(function)->instantiate({argument});
+        auto quantified = std::dynamic_pointer_cast<QuantifiedExpr>(result);
+        ASSERT_NE(quantified, nullptr);
+        auto application = std::dynamic_pointer_cast<AppExpr>(quantified->formula());
+        ASSERT_NE(application, nullptr);
+        EXPECT_EQ(application->arguments()[0], argument);
+        EXPECT_EQ(application->arguments()[1], quantified->variables()[0]);
+        EXPECT_NE(quantified->variables()[0], argument);
+      }
+    }
+
     TEST(FunctionValue, ValidatesStandaloneLambdaDefinitions) {
       Context context;
       Context other_context;

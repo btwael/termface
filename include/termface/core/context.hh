@@ -7,6 +7,7 @@
 #include <map>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "termface/core/expr.hh"
 #include "termface/core/simplifier.hh"
@@ -109,6 +110,7 @@ namespace termface::core {
     //*- methods
 
     Expr constant(std::string name, Sort sort) const;
+    /// Creates a constant whose name has not previously been used in this context.
     Expr fresh_constant(std::string prefix, Sort sort) const;
 
     /// Declares a finite enumeration. Names must be non-empty and unique within the context.
@@ -201,6 +203,9 @@ namespace termface::core {
     Expr store(Expr array, Expr index, Expr value) const;
 
     Expr substitute(Expr expr, std::unordered_map<Expr, Expr> substitutions) const;
+
+    /// Substitutes free constants by identity, freshening binders to avoid capture.
+    Expr substitute_free_constants(Expr expr, std::unordered_map<Expr, Expr> substitutions) const;
 
     Expr eval(Expr expr, std::unordered_map<Expr, Value> values = {},
               std::unordered_map<Sort, Universe> universes = {}) const;
@@ -473,6 +478,7 @@ namespace termface::core {
                                        std::size_t constructor, std::size_t field = 0) const;
 
     mutable std::size_t _fresh_symbol_counter = 0;
+    mutable std::unordered_set<std::string> _constant_names;
     mutable std::unordered_map<std::string, std::shared_ptr<EnumSort>> _enum_sorts;
     mutable std::map<std::tuple<const DatatypeSort *, DatatypeOperation::Kind, std::size_t, std::size_t>,
                      std::shared_ptr<Operator>>

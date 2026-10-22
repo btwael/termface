@@ -206,6 +206,27 @@ namespace termface::smtlib {
       EXPECT_NE(interpreter.environment().find_function("exit"), nullptr);
     }
 
+    TEST(SmtlibInterpreter, ExpandsDefinitionsWithoutMergingShadowedParameters) {
+      core::Context context;
+      Interpreter interpreter(context);
+      interpreter.interpret(parse_script(R"smt(
+        (define-fun pick ((x Bool)) Bool
+          (let ((outer x)) (exists ((x Bool)) (and outer x))))
+        (assert (pick false))
+        (assert (pick true))
+      )smt"));
+
+      ASSERT_EQ(interpreter.assertions().size(), 2);
+      for(std::size_t i = 0; i < 2; ++i) {
+        auto quantified = std::dynamic_pointer_cast<core::QuantifiedExpr>(interpreter.assertions()[i].formula);
+        ASSERT_NE(quantified, nullptr);
+        auto body = std::dynamic_pointer_cast<core::AppExpr>(quantified->formula());
+        ASSERT_NE(body, nullptr);
+        EXPECT_TRUE(body->arguments()[0]->sy_equals(i == 0 ? context.Bool.False() : context.Bool.True()));
+        EXPECT_EQ(body->arguments()[1], quantified->variables()[0]);
+      }
+    }
+
     TEST(SmtlibInterpreter, ExpandsDefinitionsAndUsesSimultaneousLetBindings) {
       core::Context context;
       Interpreter interpreter(context);

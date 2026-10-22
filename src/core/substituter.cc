@@ -4,6 +4,7 @@
 #include "termface/core/substituter.hh"
 
 #include <stdexcept>
+#include "termface/core/context.hh"
 
 namespace termface::core {
 
@@ -12,6 +13,7 @@ namespace termface::core {
     if(!expr) { throw std::invalid_argument("expression is null"); }
     _result.reset();
     _expr_stack.clear();
+    _bindings.clear();
     return _substitute(expr);
   }
 
@@ -28,6 +30,16 @@ namespace termface::core {
   }
 
   std::optional<Expr> Substituter::_lookup(const Expr &expr) const {
+    if(_mode == SubstitutionMode::free_constants) {
+      // A binder shadows substitutions for that exact variable, not same-named variables.
+      for(auto binding = _bindings.rbegin(); binding != _bindings.rend(); ++binding) {
+        if(binding->first == expr) { return binding->second; }
+      }
+      if(auto replacement = _substitutions.find(expr); replacement != _substitutions.end()) {
+        return replacement->second;
+      }
+      return std::nullopt;
+    }
     for(const auto &[from, to]: _substitutions) {
       if(expr->sy_equals(from)) { return to; }
     }
@@ -68,9 +80,24 @@ namespace termface::core {
   }
 
   void Substituter::visit(const QuantifiedExpr &expr) {
-    // TODO: probably we should be more more careful here if any quantified constant also appear (structurally)
-    //  in the substitution map, it should not be substituted. Now we need also a way in which if user want
-    //  to rename a quantified variable
+    if(_mode == SubstitutionMode::free_constants) {
+      auto scope = _bindings.size();
+      std::vector<Expr> variables;
+      variables.reserve(expr.variables().size());
+      // Freshening keeps replacement expressions free even when an argument contains
+      // the very same variable object as a binder in the function body.
+      for(const auto &variable: expr.variables()) {
+        auto name = std::static_pointer_cast<Constant>(variable)->name();
+        auto fresh = _context.fresh_constant(std::move(name), variable->sort());
+        _bindings.emplace_back(variable, fresh);
+        variables.push_back(std::move(fresh));
+      }
+      auto formula = _substitute(expr.formula());
+      _bindings.resize(scope);
+      _result = std::make_shared<QuantifiedExpr>(expr.quantifier(), std::move(variables), std::move(formula), _context);
+      return;
+    }
+    // Syntactic rewriting also replaces binders, allowing explicit variable renaming.
     bool changed = false;
 
     std::vector<Expr> variables;

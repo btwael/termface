@@ -11,11 +11,14 @@
 
 namespace termface::core {
 
+  enum class SubstitutionMode { syntactic, free_constants };
+
   //*-- Substituter
   class Substituter: public ExprVisitor {
   public:
-    Substituter(Context &context, std::unordered_map<Expr, Expr> substitutions)
-        : _context(context), _substitutions(std::move(substitutions)) {}
+    Substituter(Context &context, std::unordered_map<Expr, Expr> substitutions,
+                SubstitutionMode mode = SubstitutionMode::syntactic)
+        : _context(context), _substitutions(std::move(substitutions)), _mode(mode) {}
 
     //*- methods
 
@@ -37,6 +40,8 @@ namespace termface::core {
 
     Context &_context;
     std::unordered_map<Expr, Expr> _substitutions;
+    SubstitutionMode _mode;
+    std::vector<std::pair<Expr, Expr>> _bindings; // Original binder -> fresh binder, in scope order.
     std::vector<Expr> _expr_stack;
     std::optional<Expr> _result;
   };

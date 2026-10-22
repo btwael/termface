@@ -61,5 +61,18 @@ namespace termface::core {
       EXPECT_FALSE(first->sy_equals(second));
     }
 
+    TEST(ConstantCreation, FreshConstantsSkipPreviouslyUsedNamesAcrossSorts) {
+      Context context;
+      context.Int.constant("tmp!0");
+      context.Bool.constant("tmp!1");
+      context.UF.constant("tmp!2", {context.Int.sort()}, context.Bool.sort());
+
+      auto first = std::dynamic_pointer_cast<Constant>(context.fresh_constant("tmp", context.Bool.sort()));
+      auto second = std::dynamic_pointer_cast<Constant>(context.fresh_constant("tmp", context.Int.sort()));
+
+      EXPECT_EQ(first->name(), "tmp!3");
+      EXPECT_EQ(second->name(), "tmp!4");
+    }
+
   } // namespace
 } // namespace termface::core

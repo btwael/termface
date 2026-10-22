@@ -180,13 +180,15 @@ namespace termface::core {
   Context::~Context() = default;
 
   Expr Context::constant(std::string name, Sort sort) const {
+    _constant_names.insert(name);
     return std::make_shared<Constant>(std::move(name), std::move(sort), const_cast<Context &>(*this));
   }
 
   Expr Context::fresh_constant(std::string prefix, Sort sort) const {
-    // TODO: ensure that declared constant using fresh is not already declared
     if(!sort) { throw std::invalid_argument("fresh constant expects a non-null sort"); }
-    return constant(std::move(prefix) + "!" + std::to_string(_fresh_symbol_counter++), std::move(sort));
+    std::string name;
+    do { name = prefix + "!" + std::to_string(_fresh_symbol_counter++); } while(_constant_names.contains(name));
+    return constant(std::move(name), std::move(sort));
   }
 
   EnumType Context::enumeration(std::string name, std::vector<std::string> members) const {
@@ -453,6 +455,12 @@ namespace termface::core {
   Expr Context::substitute(Expr expr, std::unordered_map<Expr, Expr> substitutions) const {
     auto &mutable_context = const_cast<Context &>(*this);
     Substituter substituter(mutable_context, std::move(substitutions));
+    return substituter.substitute(expr);
+  }
+
+  Expr Context::substitute_free_constants(Expr expr, std::unordered_map<Expr, Expr> substitutions) const {
+    auto &mutable_context = const_cast<Context &>(*this);
+    Substituter substituter(mutable_context, std::move(substitutions), SubstitutionMode::free_constants);
     return substituter.substitute(expr);
   }
 

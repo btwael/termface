@@ -93,5 +93,54 @@ namespace termface::core {
       EXPECT_THROW(context.substitute(Expr{}, std::unordered_map<Expr, Expr>{}), std::invalid_argument);
     }
 
+    TEST(Substituter, FreeConstantSubstitutionUsesIdentity) {
+      Context context;
+      auto x = context.Bool.constant("x");
+      auto same_name = context.Bool.constant("x");
+      auto expression = context.And(x, same_name);
+
+      auto result = context.substitute_free_constants(expression, {{x, context.Bool.True()}});
+      auto application = std::dynamic_pointer_cast<AppExpr>(result);
+
+      ASSERT_NE(application, nullptr);
+      EXPECT_EQ(application->arguments()[0], context.Bool.True());
+      EXPECT_EQ(application->arguments()[1], same_name);
+    }
+
+    TEST(Substituter, FreeConstantSubstitutionRespectsBindings) {
+      Context context;
+      auto x = context.Bool.constant("x");
+      auto free = context.Bool.constant("free");
+      auto expression = context.forall({x}, context.Or(x, free));
+
+      auto result =
+              context.substitute_free_constants(expression, {{x, context.Bool.False()}, {free, context.Bool.True()}});
+      auto quantified = std::dynamic_pointer_cast<QuantifiedExpr>(result);
+      ASSERT_NE(quantified, nullptr);
+      auto body = std::dynamic_pointer_cast<AppExpr>(quantified->formula());
+      ASSERT_NE(body, nullptr);
+      EXPECT_EQ(body->arguments()[0], quantified->variables()[0]);
+      EXPECT_EQ(body->arguments()[1], context.Bool.True());
+    }
+
+    TEST(Substituter, FreeConstantSubstitutionAvoidsCaptureAndIsSimultaneous) {
+      Context context;
+      auto x = context.Bool.constant("x");
+      auto y = context.Bool.constant("y");
+      auto expression = context.And(x, context.exists({y}, context.And(x, y)));
+
+      auto result = context.substitute_free_constants(expression, {{x, y}, {y, context.Bool.False()}});
+      auto application = std::dynamic_pointer_cast<AppExpr>(result);
+      ASSERT_NE(application, nullptr);
+      EXPECT_EQ(application->arguments()[0], y);
+      auto quantified = std::dynamic_pointer_cast<QuantifiedExpr>(application->arguments()[1]);
+      ASSERT_NE(quantified, nullptr);
+      EXPECT_NE(quantified->variables()[0], y);
+      auto body = std::dynamic_pointer_cast<AppExpr>(quantified->formula());
+      ASSERT_NE(body, nullptr);
+      EXPECT_EQ(body->arguments()[0], y);
+      EXPECT_EQ(body->arguments()[1], quantified->variables()[0]);
+    }
+
   } // namespace
 } // namespace termface::core

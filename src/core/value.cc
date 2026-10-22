@@ -70,7 +70,7 @@ namespace termface::core {
       for(std::size_t i = 0; i < arguments.size(); ++i) {
         substitutions.emplace(parameters.at(i), std::move(arguments.at(i)));
       }
-      return context.substitute(body, std::move(substitutions));
+      return context.substitute_free_constants(body, std::move(substitutions));
     }
 
     Value _evaluate_instantiation(const FunctionValue &function, std::vector<Value> arguments) {
