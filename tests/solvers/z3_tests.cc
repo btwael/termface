@@ -408,6 +408,36 @@ namespace termface::solvers::z3 {
       EXPECT_EQ(equivalence.check(), core::CheckResult::unsat);
     }
 
+    TEST(Z3Solver, QuantifierEliminationPreservesFreeBooleanAndIntegerConditions) {
+      core::Context context;
+      auto a = context.Bool.constant("a");
+      auto b = context.Bool.constant("b");
+      auto x = context.Int.constant("x");
+      std::vector<core::Expr> conditions{a, context.Not(a), context.eq(x, integer(context, "7"))};
+      Solver solver(context);
+      for(const auto &condition: conditions) {
+        auto formula = context.exists({b}, context.And(condition, b));
+        auto eliminated = solver.qe(formula);
+        // Equivalence is checked for every value of the free inputs. Merely
+        // preserving satisfiability would incorrectly permit returning true.
+        Solver equivalence(context);
+        equivalence.add(context.distinct(eliminated, condition));
+        EXPECT_EQ(equivalence.check(), core::CheckResult::unsat);
+      }
+    }
+
+    TEST(Z3Solver, ExactProjectionCanBeNegatedToEliminateUniversalQuantifiers) {
+      core::Context context;
+      auto a = context.Bool.constant("a");
+      auto b = context.Bool.constant("b");
+      Solver solver(context);
+      auto negated = solver.qe(context.exists({b}, context.Not(context.Or(a, b))));
+      auto eliminated = context.Not(negated);
+      Solver equivalence(context);
+      equivalence.add(context.distinct(eliminated, a));
+      EXPECT_EQ(equivalence.check(), core::CheckResult::unsat);
+    }
+
     TEST(Z3Solver, EliminatesExistentialBitVectorQuantifiers) {
       core::Context context;
       Solver solver(context);

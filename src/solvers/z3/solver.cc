@@ -143,8 +143,10 @@ namespace termface::solvers::z3 {
     try {
       ::z3::goal goal(_z3_context);
       goal.add(_encoder->encode_formula(formula));
-      auto eliminate = ::z3::tactic(_z3_context, "simplify") & ::z3::tactic(_z3_context, "solve-eqs") &
-                       ::z3::tactic(_z3_context, "qe");
+      // QE must preserve the formula for every assignment to its free inputs.
+      // Do not use solve-eqs here: it can eliminate a free input and record its
+      // value in a model converter, preserving SAT but losing formula equivalence.
+      auto eliminate = ::z3::tactic(_z3_context, "simplify") & ::z3::tactic(_z3_context, "qe");
       // Solver parameters do not constrain independent tactics. Bound the entire
       // QE pipeline as well; cancellation follows the existing exception path.
       if(_timeout_ms != 0) { eliminate = ::z3::try_for(eliminate, _timeout_ms); }
