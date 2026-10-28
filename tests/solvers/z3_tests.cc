@@ -1014,5 +1014,60 @@ namespace termface::solvers::z3 {
       EXPECT_TRUE(saved->select(context.Int.value("1"))->equals(context.Int.value("10")));
     }
 
+    TEST(Z3Solver, FindsCounterexamplesToQuantifiedPropertiesAfterArrayUpdates) {
+      core::Context context;
+      auto i = context.Int.constant("i");
+      auto n = context.Int.constant("n");
+      auto a = context.Array.constant("a", context.Int.sort(), context.Int.sort());
+      auto zero = integer(context, "0");
+      auto one = integer(context, "1");
+      auto two = integer(context, "2");
+      auto hypothesis = [&](const core::Expr &position, const core::Expr &array) {
+        auto j = context.fresh_constant("j", context.Int.sort());
+        auto active = context.ge(position, one);
+        auto left = context.le(context.add(position, j), zero);
+        auto right = context.le(j, zero);
+        auto value = context.lt(context.select(array, j), two);
+        auto body = context.Or(
+                context.And(active,
+                            context.Or(context.And(right, context.Or(left, context.And(context.Not(left), value))),
+                                       context.Not(right))),
+                context.Not(active));
+        return context.And(context.Or(active, context.Not(active)), context.forall({j}, body));
+      };
+      Solver solver(context);
+      solver.set_timeout(1000);
+      auto guard = context.And({context.lt(i, n), context.ge(i, zero), context.ge(context.sub(n, i), zero)});
+      auto transition = context.implies(context.And(guard, hypothesis(i, a)),
+                                        hypothesis(context.add(i, one), context.store(a, i, zero)));
+      solver.add(context.Not(transition));
+      // i=1 and a[-1]=2 witness failure: the update writes position +1, while
+      // this candidate incorrectly extends its initialized range to position -1.
+      EXPECT_EQ(solver.check(), core::CheckResult::sat);
+    }
+
+    TEST(Z3Solver, ReencodesFixedArrayValuesAfterTheirOriginalSolverDies) {
+      core::Context context;
+      std::shared_ptr<core::ArrayValue> saved;
+      auto a = context.Array.constant("a", context.Int.sort(), context.Bool.sort());
+      {
+        Solver solver(context);
+        auto value = context.store(context.Array.constant(context.Int.sort(), context.Bool.False()),
+                                   integer(context, "-123"), context.Bool.True());
+        solver.add(context.eq(a, value));
+        ASSERT_EQ(solver.check(), core::CheckResult::sat);
+        saved = std::dynamic_pointer_cast<core::ArrayValue>(solver.model()->value(a));
+      }
+      ASSERT_NE(saved, nullptr);
+      Solver solver(context);
+      solver.add(context.Not(context.select(saved->expr(), integer(context, "-123"))));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+      solver.reset();
+      auto i = context.Int.constant("i");
+      solver.add(context.select(saved->expr(), i));
+      ASSERT_EQ(solver.check(), core::CheckResult::sat);
+      EXPECT_TRUE(solver.model()->value(i)->equals(context.Int.value("-123")));
+    }
+
   } // namespace
 } // namespace termface::solvers::z3

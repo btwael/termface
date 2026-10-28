@@ -96,6 +96,9 @@ namespace termface::core {
 
     Value apply(InterpretationId id, std::vector<Value> arguments) const;
 
+    // Expand a complete application, closing references to other saved interpretations.
+    Expr instantiate(InterpretationId id, std::vector<Expr> arguments) const;
+
   private:
     InterpretationId _reserve(Expr internal_symbol, Sort sort);
 

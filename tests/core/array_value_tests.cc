@@ -142,5 +142,54 @@ namespace termface::core {
       EXPECT_TRUE(std::dynamic_pointer_cast<OpAppExpr>(context.eval(context.distinct(first, second))));
     }
 
+    TEST(ArrayValue, SymbolicReadsCloseSavedFunctionDependencies) {
+      Context context;
+      auto sort = std::dynamic_pointer_cast<ArraySort>(context.Array.sort(context.Int.sort(), context.Int.sort()));
+      auto state = std::make_shared<ModelState>(context);
+      auto f = context.UF.constant("$f", {context.Int.sort()}, context.Int.sort());
+      auto function = state->reserve_function(f, std::static_pointer_cast<UFSort>(f->sort()));
+      auto x = context.Int.constant("x");
+      state->define_function(function, {x}, context.add(x, integer(context, "1")));
+      auto id = state->reserve_array(context.constant("$array", sort), sort);
+      state->define_array(id, x, context.apply(f, {x}));
+      auto i = context.Int.constant("i");
+      auto read = state->array(id)->select(i);
+      EXPECT_EQ(context.free_variables(read), (std::vector<Expr>{i}));
+      auto evaluated = value_of(context.eval(read, {{i, context.Int.value("4")}}));
+      ASSERT_NE(evaluated, nullptr);
+      EXPECT_TRUE(evaluated->equals(context.Int.value("5")));
+      auto through_evaluator = context.eval(context.select(state->array(id)->expr(), i));
+      EXPECT_TRUE(through_evaluator->sy_equals(read));
+    }
+
+    TEST(ArrayValue, SymbolicReadsPreserveCapturedArgumentsAndStores) {
+      Context context;
+      auto array_sort = context.Array.sort(context.Int.sort(), context.Int.sort());
+      auto function_sort = std::dynamic_pointer_cast<UFSort>(context.UF.sort({context.Int.sort()}, array_sort));
+      auto state = std::make_shared<ModelState>(context);
+      auto id = state->reserve_function(context.constant("$f", function_sort), function_sort);
+      auto x = context.Int.constant("x");
+      auto i = context.Int.constant("i");
+      state->define_function(id, {x, i}, context.add(x, i));
+      auto array = std::dynamic_pointer_cast<ArrayValue>(state->function(id)->apply({context.Int.value("7")}));
+      auto stored =
+              value_of(context.eval(context.store(array->expr(), integer(context, "-100"), integer(context, "42"))));
+      auto read = std::static_pointer_cast<ArrayValue>(stored)->select(i);
+      EXPECT_TRUE(value_of(context.eval(read, {{i, context.Int.value("-100")}}))->equals(context.Int.value("42")));
+      EXPECT_TRUE(value_of(context.eval(read, {{i, context.Int.value("3")}}))->equals(context.Int.value("10")));
+      EXPECT_THROW(array->select(context.Bool.True()), std::invalid_argument);
+    }
+
+    TEST(ArrayValue, RejectsSymbolicExpansionOfRecursiveSavedInterpretations) {
+      Context context;
+      auto sort = std::dynamic_pointer_cast<ArraySort>(context.Array.sort(context.Int.sort(), context.Int.sort()));
+      auto state = std::make_shared<ModelState>(context);
+      auto symbol = context.constant("$array", sort);
+      auto id = state->reserve_array(symbol, sort);
+      auto i = context.Int.constant("i");
+      state->define_array(id, i, context.select(symbol, i));
+      EXPECT_THROW(state->array(id)->select(i), ModelEvaluationError);
+    }
+
   } // namespace
 } // namespace termface::core

@@ -53,6 +53,11 @@ namespace termface::core {
       arguments.push_back(std::move(evaluated));
     }
 
+    if(expr.$operator() == _context.Array.operators.select.get()) {
+      auto literal = std::dynamic_pointer_cast<Literal>(arguments[0]);
+      auto array = literal ? std::dynamic_pointer_cast<ArrayValue>(literal->value()) : nullptr;
+      if(array && !arguments[1]->is_literal()) { return array->select(arguments[1]); }
+    }
     if(!changed) { return current; }
     return std::make_shared<OpAppExpr>(expr.$operator(), std::move(arguments), _context);
   }
@@ -86,6 +91,12 @@ namespace termface::core {
             function_literal ? std::dynamic_pointer_cast<FunctionValue>(function_literal->value()) : nullptr;
 
     if(function_value) {
+      // A lambda can leave a quantified formula even on concrete arguments.
+      // Expression evaluation must retain that formula for a solver, rather than
+      // require the literal result promised by the value-level apply() API.
+      if(std::dynamic_pointer_cast<LambdaFunctionValue>(function_value)) {
+        return function_value->instantiate(std::move(evaluated_arguments));
+      }
       if(all_arguments_are_values) { return function_value->apply(std::move(argument_values))->expr(); }
       return function_value->instantiate(std::move(evaluated_arguments));
     }

@@ -208,6 +208,29 @@ namespace termface::core {
     return literal->value();
   }
 
+  Expr ModelState::instantiate(InterpretationId id, std::vector<Expr> arguments) const {
+    const auto &definition = interpretation(id).definition;
+    if(arguments.size() != definition.parameters.size()) {
+      throw ModelEvaluationError("symbolic application requires a complete interpretation domain");
+    }
+    // Symbolic recursion cannot be unfolded to a finite expression. The same
+    // guard also bounds mutually recursive saved interpretations.
+    InterpretationEvaluationGuard evaluation(*this, id, {});
+    std::unordered_map<Expr, Expr> substitutions;
+    for(std::size_t i = 0; i < arguments.size(); ++i) {
+      if(!arguments[i] || !arguments[i]->sort()->equals(definition.parameters[i]->sort())) {
+        throw std::invalid_argument("symbolic interpretation argument has the wrong sort");
+      }
+      substitutions.emplace(definition.parameters[i], std::move(arguments[i]));
+    }
+    auto body = context().substitute_free_constants(definition.body, std::move(substitutions));
+    std::unordered_map<Expr, Value> bindings;
+    for(InterpretationId dependency = 0; dependency < _interpretations.size(); ++dependency) {
+      bindings.emplace(_interpretations[dependency].internal_symbol, value(dependency));
+    }
+    return context().eval(std::move(body), std::move(bindings));
+  }
+
   InterpretationId ModelState::_reserve(Expr internal_symbol, Sort sort) {
     if(!internal_symbol) { throw std::invalid_argument("interpretation symbol is null"); }
     if(!sort) { throw std::invalid_argument("interpretation sort is null"); }

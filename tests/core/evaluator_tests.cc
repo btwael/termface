@@ -65,6 +65,21 @@ namespace termface::core {
       EXPECT_EQ(result, expression);
     }
 
+    TEST(Evaluator, GroundLambdaApplicationsCanRetainQuantifiedResults) {
+      Context context;
+      auto x = context.Int.constant("x");
+      auto i = context.Int.constant("i");
+      auto predicate = context.UF.constant("p", {context.Int.sort()}, context.Bool.sort());
+      auto body = context.forall({i}, context.ge(i, x));
+      auto application = context.apply(predicate, {integer(context, "0")});
+      auto result = context.eval(application, {{predicate, context.lambda({x}, body)}});
+      auto quantified = std::dynamic_pointer_cast<QuantifiedExpr>(result);
+      ASSERT_NE(quantified, nullptr);
+      EXPECT_EQ(quantified->quantifier(), Quantifier::forall);
+      EXPECT_TRUE(quantified->formula()->sy_equals(context.ge(quantified->variables()[0], integer(context, "0"))));
+      EXPECT_TRUE(context.free_variables(result).empty());
+    }
+
     TEST(Evaluator, ExpandsBooleanQuantifiersWhenTheirUniverseIsSupplied) {
       Context context;
       Expr x = context.Bool.constant("x");

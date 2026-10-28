@@ -434,7 +434,7 @@ namespace termface::core {
   const Expr &ModelFunctionValue::body() const { return _state->interpretation(_id).definition.body; }
 
   Expr ModelFunctionValue::_instantiate(std::vector<Expr> arguments) const {
-    return _substitute_parameters(context(), parameters(), body(), std::move(arguments));
+    return _state->instantiate(_id, std::move(arguments));
   }
 
   Value ModelFunctionValue::_apply(std::vector<Value> arguments) const {
@@ -474,6 +474,16 @@ namespace termface::core {
     auto arguments = _captured;
     arguments.push_back(std::move(index));
     return _state->apply(_id, std::move(arguments));
+  }
+
+  Expr ArrayValue::select(Expr index) const {
+    if(!index || !_sort->index()->equals(index->sort())) {
+      throw std::invalid_argument("array index has the wrong sort");
+    }
+    std::vector<Expr> arguments;
+    for(const auto &captured: _captured) { arguments.push_back(captured->expr()); }
+    arguments.push_back(std::move(index));
+    return _state->instantiate(_id, std::move(arguments));
   }
 
   bool ArrayValue::equals(const Value &other) const {

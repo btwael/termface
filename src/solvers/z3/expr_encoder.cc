@@ -152,6 +152,14 @@ namespace termface::solvers::z3 {
       for(const auto &field: datatype->fields()) { fields.push_back(encode(field->expr())); }
       return encoded.constructors.at(datatype->constructor())(fields);
     }
+    if(auto array = std::dynamic_pointer_cast<core::ArrayValue>(value)) {
+      // Reify the saved interpretation, including its closed dependencies. A
+      // fresh array constant here would lose the concrete counterexample's data.
+      auto index = _context.fresh_constant("!array.index", array->index());
+      auto body = array->select(index);
+      auto encoded_index = encode(index);
+      return ::z3::lambda(encoded_index, encode(body));
+    }
     if(auto array = std::dynamic_pointer_cast<core::SizedArrayValue>(value)) {
       auto sort = std::dynamic_pointer_cast<core::SizedArraySort>(array->sort());
       const auto &encoded = _encode_sized_array(sort);
@@ -668,7 +676,20 @@ namespace termface::solvers::z3 {
     // Array
     if(&op == _context.Array.operators.select.get()) {
       _require_arity(op, arguments, 2);
-      return ::z3::select(arguments.at(0), arguments.at(1));
+      // Expose read-over-write before quantifier instantiation. Leaving stores
+      // under quantified selects can prevent model construction even for simple
+      // array-property obligations. The last matching write takes precedence.
+      auto array = arguments.at(0);
+      std::vector<::z3::expr> stores;
+      while(array.is_app() && array.decl().decl_kind() == Z3_OP_STORE) {
+        stores.push_back(array);
+        array = array.arg(0);
+      }
+      auto result = ::z3::select(array, arguments.at(1));
+      for(auto store = stores.rbegin(); store != stores.rend(); ++store) {
+        result = ::z3::ite(store->arg(1) == arguments.at(1), store->arg(2), result);
+      }
+      return result;
     }
     if(&op == _context.Array.operators.store.get()) {
       _require_arity(op, arguments, 3);

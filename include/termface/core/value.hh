@@ -348,6 +348,9 @@ namespace termface::core {
 
     Value select(Value index) const;
 
+    // Read at a symbolic index while retaining this fixed array interpretation.
+    Expr select(Expr index) const;
+
     bool equals(const Value &other) const override;
 
   protected:
