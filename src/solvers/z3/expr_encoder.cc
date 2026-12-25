@@ -58,6 +58,11 @@ namespace termface::solvers::z3 {
   }
 
   ::z3::expr ExprEncoder::encode(const core::Expr &expr) {
+    auto encoded = _encode_raw(expr);
+    return _normalize(encoded, expr->sort());
+  }
+
+  ::z3::expr ExprEncoder::_encode_raw(const core::Expr &expr) {
     if(!expr) { throw std::invalid_argument("expression is null"); }
 
     auto constant = std::dynamic_pointer_cast<core::Constant>(expr);
@@ -78,10 +83,10 @@ namespace termface::solvers::z3 {
     }();
 
     if(!is_bound) {
-      _record_well_formed(result, expr->sort());
+      _record_well_formed(result, expr->sort(), constant != nullptr);
       if(constant) { _original_constants.emplace(result.id(), expr); }
     }
-    return _normalize(result, expr->sort());
+    return result;
   }
 
   ::z3::expr ExprEncoder::encode_formula(const core::Expr &expr) {
@@ -122,7 +127,11 @@ namespace termface::solvers::z3 {
       return _z3_context.bool_val(boolean->value());
     }
     if(auto integer = std::dynamic_pointer_cast<core::IntValue>(value)) {
-      return _z3_context.int_val(integer->value().c_str());
+      const auto &text = integer->value();
+      if(text.starts_with("(-") && text.ends_with(')')) {
+        return -_z3_context.int_val(text.substr(2, text.size() - 3).c_str());
+      }
+      return _z3_context.int_val(text.c_str());
     }
     if(auto real = std::dynamic_pointer_cast<core::RealValue>(value)) {
       auto rational = real->numerator() + "/" + real->denominator();
@@ -180,6 +189,10 @@ namespace termface::solvers::z3 {
   }
 
   ::z3::expr ExprEncoder::_encode_operator_application(const core::OpAppExpr &application) {
+    const auto &arrays = _context.SizedArray.operators;
+    if(application.$operator() == arrays.sum.get()) { return _encode_aggregate(application, false); }
+    if(application.$operator() == arrays.count.get()) { return _encode_aggregate(application, true); }
+
     std::vector<::z3::expr> arguments;
     arguments.reserve(application.arguments().size());
     for(const auto &argument: application.arguments()) { arguments.push_back(encode(argument)); }
@@ -213,6 +226,80 @@ namespace termface::solvers::z3 {
       return ::z3::mk_and(_to_expr_vector(_z3_context, inequalities));
     }
     return _apply_operator(*application.$operator(), arguments);
+  }
+
+  const ::z3::func_decl &ExprEncoder::_prefix_function(bool count) {
+    // Definitions belong to the Z3 context and survive solver pop and reset.
+    auto &cached = count ? _count_prefix : _sum_prefix;
+    if(cached) { return *cached; }
+    auto integer = _z3_context.int_sort();
+    ::z3::sort domain[] = {_z3_context.array_sort(integer, integer), integer, integer};
+    auto name = count ? "termface.SizedArray.count.prefix" : "termface.SizedArray.sum.prefix";
+    auto prefix = _z3_context.recfun(name, count ? 3 : 2, domain, integer);
+    auto data = _z3_context.constant("data", domain[0]);
+    auto end = _z3_context.int_const("end");
+    ::z3::expr_vector parameters(_z3_context);
+    parameters.push_back(data);
+    parameters.push_back(end);
+    auto contribution = ::z3::select(data, end - 1);
+    auto zero = _z3_context.int_val(0);
+    if(count) {
+      auto target = _z3_context.int_const("target");
+      parameters.push_back(target);
+      contribution = ::z3::ite(contribution == target, _z3_context.int_val(1), zero);
+    }
+    auto previous = count ? prefix(data, end - 1, parameters[2]) : prefix(data, end - 1);
+    _z3_context.recdef(prefix, parameters, ::z3::ite(end <= 0, zero, previous + contribution));
+    cached = std::move(prefix);
+    return *cached;
+  }
+
+  ::z3::expr ExprEncoder::_encode_aggregate(const core::OpAppExpr &application, bool count) {
+    const auto &args = application.arguments();
+    auto array = args.at(0);
+    std::vector<std::shared_ptr<core::OpAppExpr>> writes;
+    while(auto write = std::dynamic_pointer_cast<core::OpAppExpr>(array)) {
+      if(write->$operator() != _context.SizedArray.operators.store.get()) { break; }
+      writes.push_back(write);
+      array = write->arguments()[0];
+    }
+
+    // Clipping makes the raw array tail unobservable. Avoid passing an array
+    // normalization lambda to the recursive function, especially under binders.
+    auto raw = _encode_raw(array);
+    auto sort = std::dynamic_pointer_cast<core::SizedArraySort>(array->sort());
+    if(!sort || !sort->element()->is_int()) { throw std::logic_error("aggregate expects a sized array of Int"); }
+    const auto &encoded = _encode_sized_array(sort);
+    auto data = encoded.data(raw);
+    auto size = encoded.size(raw);
+    auto zero = _z3_context.int_val(0);
+    auto clip = [&](const ::z3::expr &bound) {
+      return ::z3::ite(bound <= 0, zero, ::z3::ite(bound < size, bound, size));
+    };
+    auto lower = encode(args.at(1));
+    auto upper = encode(args.at(2));
+    auto target = count ? encode(args.at(3)) : zero;
+    const auto &function = _prefix_function(count);
+    auto prefix = [&](const ::z3::expr &end) { return count ? function(data, end, target) : function(data, end); };
+    auto from_zero = ::z3::eq(lower, zero);
+    auto first = from_zero ? zero : clip(lower);
+    auto last = clip(upper);
+    auto total = from_zero ? prefix(last) : ::z3::ite(first < last, prefix(last) - prefix(first), zero);
+
+    // Apply each write once, in program order. The guard excludes invalid
+    // indices and each delta reads the element left by all preceding writes.
+    auto contribution = [&](const ::z3::expr &value) {
+      return count ? ::z3::ite(value == target, _z3_context.int_val(1), zero) : value;
+    };
+    for(auto it = writes.rbegin(); it != writes.rend(); ++it) {
+      const auto &operands = (*it)->arguments();
+      auto index = encode(operands[1]);
+      auto value = encode(operands[2]);
+      auto delta = contribution(value) - contribution(::z3::select(data, index));
+      total = total + ::z3::ite(first <= index && index < last, delta, zero);
+      data = ::z3::store(data, index, value);
+    }
+    return total;
   }
 
   ::z3::expr ExprEncoder::_encode_function_application(const core::UFAppExpr &application) {
@@ -566,9 +653,17 @@ namespace termface::solvers::z3 {
     return array && (_requires_custom_equality(array->index()) || _requires_custom_equality(array->element()));
   }
 
-  void ExprEncoder::_record_well_formed(const ::z3::expr &value, const core::Sort &sort) {
+  void ExprEncoder::_record_well_formed(const ::z3::expr &value, const core::Sort &sort, bool free_constant) {
     if(_constraint_scopes.empty() || !_requires_well_formed(sort)) { return; }
     auto constraint = _well_formed(value, sort);
+    // A free array's nonnegative size is required even if its only occurrence
+    // is inside a negated quantifier. Keep bound-dependent terms local.
+    if(free_constant && _constraint_scopes.size() > 1) {
+      auto &root = _constraint_scopes.front();
+      if(root.ids.insert(constraint.id()).second) { root.constraints.push_back(constraint); }
+    }
+    // Keep the guard next to the read as well. This lets Z3 discharge
+    // local index guards while simplifying nested quantifiers.
     auto &scope = _constraint_scopes.back();
     if(scope.ids.insert(constraint.id()).second) { scope.constraints.push_back(std::move(constraint)); }
   }

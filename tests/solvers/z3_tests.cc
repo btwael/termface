@@ -615,6 +615,111 @@ namespace termface::solvers::z3 {
       EXPECT_EQ(out_of_bounds.check(), core::CheckResult::unsat);
     }
 
+    TEST(Z3Solver, ClipsSizedArrayAggregatesAndCountsOnlyValidCells) {
+      core::Context context;
+      const auto &arrays = context.SizedArray;
+      auto number = [&](int n) { return integer(context, std::to_string(n)); };
+      auto empty = arrays.value(context.Int.sort(), {})->expr();
+      auto a = arrays.value(context.Int.sort(), {context.Int.value("-2"), context.Int.value("0"),
+                                                 context.Int.value("5"), context.Int.value("-2")})
+                       ->expr();
+      auto expected =
+              context.And({context.eq(arrays.sum(a, number(-3), number(9)), number(1)),
+                           context.eq(arrays.sum(a, number(1), number(3)), number(5)),
+                           context.eq(arrays.sum(a, number(3), number(1)), number(0)),
+                           context.eq(arrays.count(a, number(-3), number(9), number(0)), number(1)),
+                           context.eq(arrays.count(a, number(0), number(4), integer(context, "(- 2)")), number(2)),
+                           context.eq(arrays.count(a, number(0), number(3), number(-2)), number(1)),
+                           context.eq(arrays.count(a, number(3), number(1), number(0)), number(0)),
+                           context.eq(arrays.count(empty, number(-3), number(9), number(0)), number(0)),
+                           context.eq(arrays.sum(empty, number(-3), number(9)), number(0))});
+      Solver solver(context);
+      solver.add(context.Not(expected));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+    }
+
+    TEST(Z3Solver, SharesSizedArrayAggregatesAcrossScopesAndReset) {
+      core::Context context;
+      const auto &arrays = context.SizedArray;
+      auto number = [&](int n) { return integer(context, std::to_string(n)); };
+      auto a = arrays.constant("a", context.Int.sort());
+      auto n = arrays.size(a);
+      auto v = context.Int.constant("v");
+      auto sum = arrays.sum(a, number(0), n);
+      auto count = arrays.count(a, number(0), n, v);
+      Solver solver(context);
+      solver.set_timeout(3000);
+      solver.add({context.eq(n, number(2)), context.eq(v, number(-3))});
+      solver.push();
+      solver.add({context.eq(count, number(2)), context.distinct(sum, number(-6))});
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+      solver.pop();
+      solver.add(context.eq(count, number(2)));
+      ASSERT_EQ(solver.check(), core::CheckResult::sat);
+      EXPECT_TRUE(solver.model()->eval(sum)->equals(context.Int.value("-6")));
+      EXPECT_TRUE(solver.model()->eval(count)->equals(context.Int.value("2")));
+      auto clone = solver.clone();
+      clone->add(context.distinct(sum, number(-6)));
+      EXPECT_EQ(clone->check(), core::CheckResult::unsat);
+      solver.reset();
+      solver.add(context.eq(n, number(0)));
+      EXPECT_EQ(solver.check({context.distinct(count, number(0))}), core::CheckResult::unsat);
+      EXPECT_EQ(solver.check({context.distinct(sum, number(0))}), core::CheckResult::unsat);
+    }
+
+    TEST(Z3Solver, PreservesSizedArrayAggregatesAcrossNestedStores) {
+      core::Context context;
+      const auto &arrays = context.SizedArray;
+      auto number = [&](int n) { return integer(context, std::to_string(n)); };
+      auto a = arrays.constant("a", context.Int.sort());
+      auto i = context.Int.constant("i");
+      auto updated = arrays.store(arrays.store(a, i, number(9)), i, number(-2));
+      updated = arrays.store(arrays.store(updated, number(-1), number(0)), number(2), number(0));
+      Solver solver(context);
+      solver.set_timeout(3000);
+      solver.add({context.eq(arrays.size(a), number(2)), context.eq(i, number(1))});
+      auto expected = context.And({context.eq(arrays.sum(updated, number(1), number(2)), number(-2)),
+                                   context.eq(arrays.count(updated, number(1), number(2), number(-2)), number(1)),
+                                   context.eq(arrays.count(updated, number(-3), number(8), number(0)),
+                                              arrays.count(a, number(0), number(1), number(0)))});
+      solver.add(context.Not(expected));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+    }
+
+    TEST(Z3Solver, ProvesSizedArrayAggregatePrefixStepsForSymbolicArrays) {
+      core::Context context;
+      const auto &arrays = context.SizedArray;
+      auto a = arrays.constant("a", context.Int.sort());
+      auto i = context.Int.constant("i"), v = context.Int.constant("v");
+      auto zero = integer(context, "0"), one = integer(context, "1");
+      auto next = context.add(i, one);
+      auto valid = context.And(context.le(zero, i), context.lt(i, arrays.size(a)));
+      auto element = arrays.select(a, i, zero);
+      auto hit = context.ite(context.eq(element, v), one, zero);
+      auto sum_step = context.eq(arrays.sum(a, zero, next), context.add(arrays.sum(a, zero, i), element));
+      auto count_step = context.eq(arrays.count(a, zero, next, v), context.add(arrays.count(a, zero, i, v), hit));
+      Solver solver(context);
+      solver.set_timeout(3000);
+      solver.add(context.Not(context.forall({i}, context.implies(valid, context.And(sum_step, count_step)))));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+    }
+
+    TEST(Z3Solver, KeepsSizedArrayAggregateBoundsAndTargetsUnderBinders) {
+      core::Context context;
+      const auto &arrays = context.SizedArray;
+      auto number = [&](int n) { return integer(context, std::to_string(n)); };
+      auto a = arrays.value(context.Int.sort(), {context.Int.value("2"), context.Int.value("3")})->expr();
+      auto i = context.Int.constant("i"), v = context.Int.constant("v");
+      auto prefix = arrays.sum(a, number(0), i);
+      auto count = arrays.count(a, i, number(2), v);
+      auto match = context.And({context.eq(i, number(1)), context.eq(v, number(3)),
+                                context.Or(context.distinct(prefix, number(2)), context.distinct(count, number(1)))});
+      Solver solver(context);
+      solver.set_timeout(3000);
+      solver.add(context.exists({i}, context.exists({v}, match)));
+      EXPECT_EQ(solver.check(), core::CheckResult::unsat);
+    }
+
     TEST(Z3Solver, RestrictsSizedArrayQuantifiersToNonnegativeSizes) {
       core::Context context;
       auto array = context.SizedArray.constant("array", context.Int.sort());

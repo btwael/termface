@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -93,11 +94,15 @@ namespace termface::solvers::z3 {
       ExprEncoder &_encoder;
     };
 
+    ::z3::expr _encode_raw(const core::Expr &expr);
     ::z3::expr _encode_constant(const core::Constant &constant);
     ::z3::expr _encode_literal(const core::Literal &literal);
     ::z3::expr _encode_operator_application(const core::OpAppExpr &application);
     ::z3::expr _encode_function_application(const core::UFAppExpr &application);
     ::z3::expr _encode_quantified(const core::QuantifiedExpr &quantified);
+
+    const ::z3::func_decl &_prefix_function(bool count);
+    ::z3::expr _encode_aggregate(const core::OpAppExpr &application, bool count);
 
     ::z3::expr _apply_operator(const core::Operator &op, const std::vector<::z3::expr> &arguments);
 
@@ -106,7 +111,7 @@ namespace termface::solvers::z3 {
     ::z3::expr _well_formed(const ::z3::expr &value, const core::Sort &sort);
     bool _requires_custom_equality(const core::Sort &sort) const;
     bool _requires_well_formed(const core::Sort &sort) const;
-    void _record_well_formed(const ::z3::expr &value, const core::Sort &sort);
+    void _record_well_formed(const ::z3::expr &value, const core::Sort &sort, bool free_constant);
     ::z3::expr _with_constraints(const ::z3::expr &body, const std::vector<::z3::expr> &constraints);
 
     const EncodedEnum &_encode_enum(const std::shared_ptr<core::EnumSort> &sort);
@@ -128,6 +133,8 @@ namespace termface::solvers::z3 {
     std::unordered_map<unsigned, DatatypeOperation> _datatype_operations;
     std::size_t _datatype_counter = 0;
     std::unordered_map<const core::SizedArraySort *, EncodedSizedArray> _sized_array_cache;
+    std::optional<::z3::func_decl> _sum_prefix;
+    std::optional<::z3::func_decl> _count_prefix;
     std::vector<std::unordered_map<const core::ExprR *, ::z3::expr>> _bound_scopes;
     std::vector<ConstraintScope> _constraint_scopes;
     std::size_t _bound_counter = 0;
