@@ -441,6 +441,8 @@ namespace termface::core {
         std::shared_ptr<Operator> select;
         std::shared_ptr<Operator> store;
         std::shared_ptr<Operator> size;
+        std::shared_ptr<Operator> sum;
+        std::shared_ptr<Operator> count;
       };
 
       explicit SizedArrayContext(Context &context);
@@ -459,6 +461,12 @@ namespace termface::core {
       Expr select(Expr array, Expr index, Expr fallback) const;
       Expr store(Expr array, Expr index, Expr value) const;
       Expr size(Expr array) const;
+
+      /// Aggregate a SizedArray of Int over [lower, upper) intersected with [0, size).
+      /// Both operations return Int and yield zero on an empty interval.
+      Expr sum(Expr array, Expr lower, Expr upper) const;
+      /// Count occurrences of value, excluding indices outside the array even for value = 0.
+      Expr count(Expr array, Expr lower, Expr upper, Expr value) const;
 
       //*- subspaces
 

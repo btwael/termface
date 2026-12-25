@@ -187,8 +187,9 @@ namespace termface::smtlib {
               using T = std::decay_t<decltype(node)>;
               if constexpr(std::is_same_v<T, Literal>) {
                 if(node.kind == LiteralKind::numeral) {
-                  auto real_only = _logic && (_logic->text.ends_with("LRA") || _logic->text.ends_with("NRA") ||
-                                              _logic->text.ends_with("RDL")) &&
+                  auto real_only = _logic &&
+                                   (_logic->text.ends_with("LRA") || _logic->text.ends_with("NRA") ||
+                                    _logic->text.ends_with("RDL")) &&
                                    !_logic->text.ends_with("LIRA") && !_logic->text.ends_with("NIRA");
                   return real_only ? _context.Real.value(node.text)->expr() : _context.Int.value(node.text)->expr();
                 }

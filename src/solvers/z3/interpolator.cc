@@ -69,9 +69,7 @@ namespace termface::solvers::z3 {
         auto expr = pending.back();
         pending.pop_back();
         if(!visited.insert(expr.id()).second) { continue; }
-        if(expr.is_quantifier()) {
-          throw std::logic_error("Spacer interpolation requires a quantifier-free encoding");
-        }
+        if(expr.is_quantifier()) { throw std::logic_error("Spacer interpolation requires a quantifier-free encoding"); }
         if(!expr.is_app()) { continue; }
         if(expr.is_const() && expr.decl().decl_kind() == Z3_OP_UNINTERPRETED) { constants.push_back(expr); }
         for(unsigned i = 0; i < expr.num_args(); ++i) { pending.push_back(expr.arg(i)); }
@@ -82,8 +80,8 @@ namespace termface::solvers::z3 {
     ::z3::func_decl _fresh_relation(::z3::context &context, const char *prefix, const ::z3::expr_vector &arguments) {
       std::vector<Z3_sort> domain;
       for(unsigned i = 0; i < arguments.size(); ++i) { domain.push_back(arguments[i].get_sort()); }
-      auto declaration = Z3_mk_fresh_func_decl(context, prefix, static_cast<unsigned>(domain.size()),
-                                               domain.data(), context.bool_sort());
+      auto declaration = Z3_mk_fresh_func_decl(context, prefix, static_cast<unsigned>(domain.size()), domain.data(),
+                                               context.bool_sort());
       context.check_error();
       return {context, declaration};
     }
@@ -106,7 +104,9 @@ namespace termface::solvers::z3 {
       for(unsigned side = 0; side < 2; ++side) {
         auto application = answer.arg(side);
         if(!application.is_app() || !::z3::eq(application.decl(), predicate) ||
-           application.num_args() != shared.size()) { continue; }
+           application.num_args() != shared.size()) {
+          continue;
+        }
 
         auto body = answer.arg(1 - side);
         // Unlike covers, definitions use the enclosing forall's (reversed) de Bruijn order.
@@ -138,9 +138,7 @@ namespace termface::solvers::z3 {
     if(b->sy_equals(context().Bool.False())) { return {core::CheckResult::unsat, context().Bool.True()}; }
     if(a->sy_equals(context().Bool.False())) { return {core::CheckResult::unsat, context().Bool.False()}; }
 
-    if(!supported_a || !supported_b) {
-      return {};
-    }
+    if(!supported_a || !supported_b) { return {}; }
 
     try {
       // Keep encoder caches, Horn rules, and generated symbols local to this call.
@@ -208,9 +206,7 @@ namespace termface::solvers::z3 {
       auto separation = verifier.check();
       if(separation != ::z3::unsat) { return {}; }
       return {core::CheckResult::unsat, std::move(interpolant)};
-    } catch(const ::z3::exception &) {
-      return {};
-    } catch(const std::logic_error &) {
+    } catch(const ::z3::exception &) { return {}; } catch(const std::logic_error &) {
       return {};
     }
   }

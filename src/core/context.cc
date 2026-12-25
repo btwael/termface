@@ -73,6 +73,16 @@ namespace termface::core {
       return _parse_int_text(as_int->value());
     }
 
+    // IntValue preserves spelling for syntactic comparisons. The equality operator
+    // uses the same numeric interpretation as arithmetic and SizedArray.count.
+    std::optional<bool> _literal_equality(const Value &left, const Value &right) {
+      if(left->equals(right)) { return true; }
+      if(!left->is_int()) { return false; }
+      auto x = _value_to_int(left), y = _value_to_int(right);
+      if(!x || !y) { return std::nullopt; }
+      return *x == *y;
+    }
+
     struct SmallRational {
       long long numerator;
       long long denominator;
@@ -103,8 +113,7 @@ namespace termface::core {
       }
       numerator /= left;
       denominator /= left;
-      if(numerator < std::numeric_limits<long long>::min() ||
-         numerator > std::numeric_limits<long long>::max() ||
+      if(numerator < std::numeric_limits<long long>::min() || numerator > std::numeric_limits<long long>::max() ||
          denominator > std::numeric_limits<long long>::max()) {
         return std::nullopt;
       }
@@ -175,7 +184,8 @@ namespace termface::core {
   }
 
   //*-- Context
-  Context::Context() : Bool(*this), Int(*this), Real(*this), BitVec(*this), UF(*this), Array(*this), SizedArray(*this) {}
+  Context::Context()
+      : Bool(*this), Int(*this), Real(*this), BitVec(*this), UF(*this), Array(*this), SizedArray(*this) {}
 
   Context::~Context() = default;
 
@@ -557,7 +567,9 @@ namespace termface::core {
     auto eval_eq = [ctx = &_context](const std::vector<Value> &args) -> std::optional<Value> {
       if(args.empty()) { return std::nullopt; }
       for(std::size_t i = 1; i < args.size(); i++) {
-        if(!args.at(i - 1)->equals(args.at(i))) {
+        auto equal = _literal_equality(args.at(i - 1), args.at(i));
+        if(!equal) { return std::nullopt; }
+        if(!*equal) {
           if(args.front()->is_array()) { return std::nullopt; }
           return ctx->Bool.value(false);
         }
@@ -569,7 +581,9 @@ namespace termface::core {
       if(args.empty()) { return std::nullopt; }
       for(std::size_t i = 0; i < args.size(); i++) {
         for(std::size_t j = 0; j < i; j++) {
-          if(args.at(i)->equals(args.at(j))) { return ctx->Bool.value(false); }
+          auto equal = _literal_equality(args.at(i), args.at(j));
+          if(!equal) { return std::nullopt; }
+          if(*equal) { return ctx->Bool.value(false); }
         }
       }
       if(args.front()->is_array()) { return std::nullopt; }
@@ -882,8 +896,9 @@ namespace termface::core {
       for(const auto &value: values) {
         auto operand = _value_to_real(value);
         if(!operand) { return std::nullopt; }
-        auto next = _real_value(*ctx, static_cast<__int128>(result.numerator) * operand->denominator +
-                                             static_cast<__int128>(operand->numerator) * result.denominator,
+        auto next = _real_value(*ctx,
+                                static_cast<__int128>(result.numerator) * operand->denominator +
+                                        static_cast<__int128>(operand->numerator) * result.denominator,
                                 static_cast<__int128>(result.denominator) * operand->denominator);
         if(!next) { return std::nullopt; }
         result = *_value_to_real(*next);
@@ -906,8 +921,9 @@ namespace termface::core {
       auto left = _value_to_real(values.at(0));
       auto right = _value_to_real(values.at(1));
       if(!left || !right) { return std::nullopt; }
-      return _real_value(*ctx, static_cast<__int128>(left->numerator) * right->denominator -
-                                       static_cast<__int128>(right->numerator) * left->denominator,
+      return _real_value(*ctx,
+                         static_cast<__int128>(left->numerator) * right->denominator -
+                                 static_cast<__int128>(right->numerator) * left->denominator,
                          static_cast<__int128>(left->denominator) * right->denominator);
     };
     auto eval_div = [ctx = &_context](const std::vector<Value> &values) -> std::optional<Value> {
@@ -950,13 +966,14 @@ namespace termface::core {
                             .range(_sort)
                             .evaluate(eval_sub)
                             .build("-");
-    operators.mul = OperatorBuilder(_context)
-                            .lambda_domain([same_real](const std::vector<Sort> &domain) { return same_real(domain, 2); })
-                            .range(_sort)
-                            .associativity(Associativity::both)
-                            .commutative()
-                            .evaluate(eval_mul)
-                            .build("*");
+    operators.mul =
+            OperatorBuilder(_context)
+                    .lambda_domain([same_real](const std::vector<Sort> &domain) { return same_real(domain, 2); })
+                    .range(_sort)
+                    .associativity(Associativity::both)
+                    .commutative()
+                    .evaluate(eval_mul)
+                    .build("*");
     operators.div = OperatorBuilder(_context)
                             .lambda_domain([same_real](const std::vector<Sort> &domain) {
                               return domain.size() == 2 && same_real(domain);
@@ -964,12 +981,8 @@ namespace termface::core {
                             .range(_sort)
                             .evaluate(eval_div)
                             .build("/");
-    operators.neg = OperatorBuilder(_context)
-                            .domain({_sort})
-                            .range(_sort)
-                            .involutive(true)
-                            .evaluate(eval_neg)
-                            .build("-");
+    operators.neg =
+            OperatorBuilder(_context).domain({_sort}).range(_sort).involutive(true).evaluate(eval_neg).build("-");
     operators.lt = OperatorBuilder(_context)
                            .domain({_sort, _sort})
                            .range(_context.Bool.sort())
@@ -990,15 +1003,15 @@ namespace termface::core {
                            .range(_context.Bool.sort())
                            .evaluate(compare(std::greater_equal<__int128>{}))
                            .build(">=");
-    operators.to_real = OperatorBuilder(_context)
-                                .domain({_context.Int.sort()})
-                                .range(_sort)
-                                .evaluate([ctx = &_context](const std::vector<Value> &values) -> std::optional<Value> {
-                                  auto integer = std::dynamic_pointer_cast<IntValue>(values.at(0));
-                                  return integer ? std::optional<Value>(ctx->Real.value(integer->value()))
-                                                 : std::nullopt;
-                                })
-                                .build("to_real");
+    operators.to_real =
+            OperatorBuilder(_context)
+                    .domain({_context.Int.sort()})
+                    .range(_sort)
+                    .evaluate([ctx = &_context](const std::vector<Value> &values) -> std::optional<Value> {
+                      auto integer = std::dynamic_pointer_cast<IntValue>(values.at(0));
+                      return integer ? std::optional<Value>(ctx->Real.value(integer->value())) : std::nullopt;
+                    })
+                    .build("to_real");
     operators.to_int = OperatorBuilder(_context)
                                .domain({_sort})
                                .range(_context.Int.sort())
@@ -1010,16 +1023,16 @@ namespace termface::core {
                                  return ctx->Int.value(std::to_string(quotient));
                                })
                                .build("to_int");
-    operators.is_int = OperatorBuilder(_context)
-                               .domain({_sort})
-                               .range(_context.Bool.sort())
-                               .evaluate([ctx = &_context](const std::vector<Value> &values) -> std::optional<Value> {
-                                 auto value = _value_to_real(values.at(0));
-                                 return value ? std::optional<Value>(ctx->Bool.value(
-                                                        value->numerator % value->denominator == 0))
-                                              : std::nullopt;
-                               })
-                               .build("is_int");
+    operators.is_int =
+            OperatorBuilder(_context)
+                    .domain({_sort})
+                    .range(_context.Bool.sort())
+                    .evaluate([ctx = &_context](const std::vector<Value> &values) -> std::optional<Value> {
+                      auto value = _value_to_real(values.at(0));
+                      return value ? std::optional<Value>(ctx->Bool.value(value->numerator % value->denominator == 0))
+                                   : std::nullopt;
+                    })
+                    .build("is_int");
   }
 
   Value Context::RealContext::value(std::string value) const {
@@ -1199,15 +1212,55 @@ namespace termface::core {
                       return context->Int.value(std::to_string(array->size()));
                     })
                     .build("SizedArray.size");
+
+    auto aggregate = [ctx = &_context](const std::vector<Value> &args) -> std::optional<Value> {
+      if(args.size() != 3 && args.size() != 4) { return std::nullopt; }
+      auto array = std::dynamic_pointer_cast<SizedArrayValue>(args[0]);
+      auto lower = _value_to_int(args[1]);
+      auto upper = _value_to_int(args[2]);
+      if(!array || !lower || !upper) { return std::nullopt; }
+
+      // Intersect the interval with the array before testing for equality.
+      // In particular, an out-of-bounds index never contributes to count(..., 0).
+      auto first = std::max(0LL, *lower);
+      auto end = std::min(*upper, static_cast<long long>(array->size()));
+      if(first >= end) { return ctx->Int.value("0"); }
+
+      std::optional<long long> target;
+      if(args.size() == 4) {
+        target = _value_to_int(args[3]);
+        if(!target) { return std::nullopt; }
+      }
+      long long total = 0;
+      for(auto i = first; i < end; ++i) {
+        auto element = _value_to_int(array->elements()[static_cast<std::size_t>(i)]);
+        if(!element) { return std::nullopt; }
+        auto contribution = target ? static_cast<long long>(*element == *target) : *element;
+        if(_add_overflow(total, contribution, total)) { return std::nullopt; }
+      }
+      return ctx->Int.value(std::to_string(total));
+    };
+
+    const auto &integer = _context.Int.sort();
+    auto integers = sort(integer);
+    operators.sum = OperatorBuilder(_context)
+                            .domain({integers, integer, integer})
+                            .range(integer)
+                            .evaluate(aggregate)
+                            .build("SizedArray.sum");
+    operators.count = OperatorBuilder(_context)
+                              .domain({integers, integer, integer, integer})
+                              .range(integer)
+                              .evaluate(aggregate)
+                              .build("SizedArray.count");
   }
 
   Sort Context::SizedArrayContext::sort(const Sort &element) const {
     if(!element) { throw std::invalid_argument("sized array element is null"); }
     if(element->is_uf_sort()) { throw std::invalid_argument("sized array element must be a first-class sort"); }
 
-    auto found = std::ranges::find_if(_sorts, [&](const auto &candidate) {
-      return candidate->element()->equals(element);
-    });
+    auto found =
+            std::ranges::find_if(_sorts, [&](const auto &candidate) { return candidate->element()->equals(element); });
     if(found != _sorts.end()) { return *found; }
 
     auto result = std::make_shared<SizedArraySort>(element, _context);
@@ -1241,6 +1294,16 @@ namespace termface::core {
   Expr Context::SizedArrayContext::size(Expr array) const {
     if(!array) { throw std::invalid_argument("sized array size operand is null"); }
     return _context.apply(*operators.size, {std::move(array)});
+  }
+
+  Expr Context::SizedArrayContext::sum(Expr array, Expr lower, Expr upper) const {
+    if(!array || !lower || !upper) { throw std::invalid_argument("sized array sum operand is null"); }
+    return _context.apply(*operators.sum, {std::move(array), std::move(lower), std::move(upper)});
+  }
+
+  Expr Context::SizedArrayContext::count(Expr array, Expr lower, Expr upper, Expr value) const {
+    if(!array || !lower || !upper || !value) { throw std::invalid_argument("sized array count operand is null"); }
+    return _context.apply(*operators.count, {std::move(array), std::move(lower), std::move(upper), std::move(value)});
   }
 
 } // namespace termface::core

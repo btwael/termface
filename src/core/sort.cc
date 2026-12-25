@@ -67,9 +67,7 @@ namespace termface::core {
   std::string RealSort::name() const { return "Real"; }
   bool RealSort::is_real() const { return true; }
 
-  bool RealSort::equals(const Sort &other) const {
-    return other && other->is_real();
-  }
+  bool RealSort::equals(const Sort &other) const { return other && other->is_real(); }
 
   void RealSort::accept(SortVisitor &visitor) const { visitor.visit(*this); }
 

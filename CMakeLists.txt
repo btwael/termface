@@ -15,7 +15,7 @@ add_subdirectory(src)
 
 include(CTest)
 
-if(BUILD_TESTING)
+if (BUILD_TESTING)
   include(FetchContent)
 
   FetchContent_Declare(
@@ -26,4 +26,4 @@ if(BUILD_TESTING)
   FetchContent_MakeAvailable(googletest)
 
   add_subdirectory(tests)
-endif()
+endif ()

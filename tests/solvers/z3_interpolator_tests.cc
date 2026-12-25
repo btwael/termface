@@ -62,8 +62,8 @@ namespace termface::solvers::z3 {
       auto zero = context.Int.value("0")->expr();
       auto one = context.Int.value("1")->expr();
       auto two = context.Int.value("2")->expr();
-      auto a = context.And({context.eq(x, context.add(local, one)), p, context.ge(local, zero),
-                            context.eq(y, context.add(x, two))});
+      auto a = context.And(
+              {context.eq(x, context.add(local, one)), p, context.ge(local, zero), context.eq(y, context.add(x, two))});
       auto b = context.Or({context.le(y, two), context.le(x, zero), context.Not(p)});
 
       expect_interpolant(context, a, b, interpolator.interpolate(a, b));

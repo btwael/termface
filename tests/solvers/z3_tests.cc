@@ -38,8 +38,8 @@ namespace termface::solvers::z3 {
       EXPECT_EQ(contradiction.check(), core::CheckResult::unsat);
 
       Solver division_by_zero(context);
-      division_by_zero.add(context.eq(context.div(half, context.Real.value("0")->expr()),
-                                     context.Real.value("42")->expr()));
+      division_by_zero.add(
+              context.eq(context.div(half, context.Real.value("0")->expr()), context.Real.value("42")->expr()));
       EXPECT_EQ(division_by_zero.check(), core::CheckResult::sat);
     }
 

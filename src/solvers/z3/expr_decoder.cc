@@ -60,8 +60,8 @@ namespace termface::solvers::z3 {
       _require_arity(expr, 1);
       if(auto enumeration = _encoder.enum_sort(expr.arg(0).get_sort())) {
         for(std::size_t i = 0; i < enumeration->members().size(); ++i) {
-          ::z3::func_decl recognizer(expr.ctx(), Z3_get_datatype_sort_recognizer(
-                                                    expr.ctx(), expr.arg(0).get_sort(), static_cast<unsigned>(i)));
+          ::z3::func_decl recognizer(expr.ctx(), Z3_get_datatype_sort_recognizer(expr.ctx(), expr.arg(0).get_sort(),
+                                                                                 static_cast<unsigned>(i)));
           if(::z3::eq(expr.decl(), recognizer)) {
             auto member = std::make_shared<core::EnumValue>(enumeration, i, _context)->expr();
             return _context.eq(decode(expr.arg(0)), std::move(member));

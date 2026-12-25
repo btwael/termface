@@ -20,9 +20,9 @@ target_include_directories(termface.solver.z3
 set(TERMFACE_Z3_PROVIDER "system" CACHE STRING "Z3 provider: system or fetch")
 set_property(CACHE TERMFACE_Z3_PROVIDER PROPERTY STRINGS system fetch)
 
-if(TERMFACE_Z3_PROVIDER STREQUAL "system")
+if (TERMFACE_Z3_PROVIDER STREQUAL "system")
   find_package(Z3 CONFIG REQUIRED)
-elseif(TERMFACE_Z3_PROVIDER STREQUAL "fetch")
+elseif (TERMFACE_Z3_PROVIDER STREQUAL "fetch")
   include(FetchContent)
 
   set(Z3_BUILD_LIBZ3_SHARED ON CACHE BOOL "" FORCE)
@@ -41,11 +41,11 @@ elseif(TERMFACE_Z3_PROVIDER STREQUAL "fetch")
   target_include_directories(libz3 INTERFACE
       "$<BUILD_INTERFACE:${z3_SOURCE_DIR}/src/api/c++>")
 
-  if(NOT TARGET z3::libz3)
+  if (NOT TARGET z3::libz3)
     add_library(z3::libz3 ALIAS libz3)
-  endif()
-else()
+  endif ()
+else ()
   message(FATAL_ERROR "Unsupported TERMFACE_Z3_PROVIDER: ${TERMFACE_Z3_PROVIDER}")
-endif()
+endif ()
 
 target_link_libraries(termface.solver.z3 PUBLIC termface.core z3::libz3)

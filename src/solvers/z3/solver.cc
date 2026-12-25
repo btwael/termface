@@ -26,13 +26,11 @@ namespace termface::solvers::z3 {
 
   //*-- Solver
   Solver::Solver(core::Context &context, bool unsat_cores)
-      : core::Solver(context), _context(context), _solver(_z3_context),
-        _unsat_cores(unsat_cores),
+      : core::Solver(context), _context(context), _solver(_z3_context), _unsat_cores(unsat_cores),
         _encoder(std::make_unique<ExprEncoder>(context, _z3_context)) {}
 
   Solver::Solver(core::Context &context, const Solver &src)
-      : core::Solver(context), _context(context), _solver(_z3_context),
-        _unsat_cores(src._unsat_cores),
+      : core::Solver(context), _context(context), _solver(_z3_context), _unsat_cores(src._unsat_cores),
         _encoder(std::make_unique<ExprEncoder>(context, _z3_context)) {
     set_timeout(src._timeout_ms);
     std::size_t scope = 0;
@@ -104,9 +102,7 @@ namespace termface::solvers::z3 {
 
     for(const auto &assumption: assumptions) {
       if(!assumption) { throw std::invalid_argument("assumption is null"); }
-      if(!assumption->sort()->equals(_context.Bool.sort())) {
-        throw std::invalid_argument("assumption must be Bool");
-      }
+      if(!assumption->sort()->equals(_context.Bool.sort())) { throw std::invalid_argument("assumption must be Bool"); }
       auto lowered = _encoder->encode_formula(assumption);
       z_assumptions.push_back(lowered);
       if(_unsat_cores) { tracked_assumptions.push_back({assumption, std::move(lowered)}); }
@@ -201,9 +197,7 @@ namespace termface::solvers::z3 {
     auto native_core = _solver.unsat_core();
     std::vector<core::Expr> result;
     result.reserve(native_core.size());
-    for(unsigned i = 0; i < native_core.size(); ++i) {
-      result.push_back(_find_original(native_core[i], assumptions));
-    }
+    for(unsigned i = 0; i < native_core.size(); ++i) { result.push_back(_find_original(native_core[i], assumptions)); }
     _last_unsat_core = std::move(result);
   }
 

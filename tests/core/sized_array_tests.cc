@@ -54,6 +54,55 @@ namespace termface::core {
       EXPECT_THROW(context.SizedArray.size(context.Int.constant("integer")), std::invalid_argument);
     }
 
+    TEST(SizedArray, ValidatesIntegerAggregates) {
+      Context context;
+      const auto &arrays = context.SizedArray;
+      auto a = arrays.constant("a", context.Int.sort());
+      auto flags = arrays.constant("flags", context.Bool.sort());
+      auto unsized = context.Array.constant("b", context.Int.sort(), context.Int.sort());
+      auto n = context.Int.constant("n");
+      auto zero = integer(context, "0");
+
+      EXPECT_TRUE(arrays.sum(a, zero, n)->sort()->is_int());
+      EXPECT_TRUE(arrays.count(a, zero, n, n)->sort()->is_int());
+      EXPECT_THROW(arrays.sum(flags, zero, n), std::invalid_argument);
+      EXPECT_THROW(arrays.count(unsized, zero, n, zero), std::invalid_argument);
+      EXPECT_THROW(arrays.sum(a, context.Bool.False(), n), std::invalid_argument);
+      EXPECT_THROW(arrays.count(a, zero, n, context.Bool.True()), std::invalid_argument);
+      EXPECT_THROW(arrays.sum(a, zero, {}), std::invalid_argument);
+      EXPECT_THROW(arrays.count(a, zero, n, {}), std::invalid_argument);
+      EXPECT_THROW(context.apply(*arrays.operators.sum, {a, zero, n, n}), std::invalid_argument);
+      EXPECT_THROW(context.apply(*arrays.operators.count, {a, zero, n}), std::invalid_argument);
+    }
+
+    TEST(SizedArray, AggregatesOnlyValidIndices) {
+      Context context;
+      const auto &arrays = context.SizedArray;
+      auto number = [&](int n) { return integer(context, std::to_string(n)); };
+      auto a = arrays.value(context.Int.sort(), {context.Int.value("-2"), context.Int.value("0"),
+                                                 context.Int.value("5"), context.Int.value("-2")})
+                       ->expr();
+      auto empty = arrays.value(context.Int.sort(), {})->expr();
+
+      EXPECT_TRUE(context.eval(arrays.sum(a, number(0), number(3)))->sy_equals(number(3)));
+      EXPECT_TRUE(context.eval(arrays.sum(a, number(-3), number(9)))->sy_equals(number(1)));
+      EXPECT_TRUE(context.eval(arrays.sum(a, number(2), number(1)))->sy_equals(number(0)));
+      auto target = integer(context, "(- 2)");
+      EXPECT_TRUE(context.eval(arrays.count(a, number(0), number(4), target))->sy_equals(number(2)));
+      EXPECT_TRUE(context.eval(context.eq(number(-2), target))->sy_equals(context.Bool.True()));
+      EXPECT_TRUE(context.eval(context.distinct(number(-2), target))->sy_equals(context.Bool.False()));
+      EXPECT_TRUE(context.eval(arrays.count(a, number(-3), number(9), number(0)))->sy_equals(number(1)));
+      EXPECT_TRUE(context.eval(arrays.count(empty, number(-3), number(9), number(0)))->sy_equals(number(0)));
+    }
+
+    TEST(SizedArray, KeepsNonrepresentableSumsSymbolic) {
+      Context context;
+      auto a = context.SizedArray.value(context.Int.sort(),
+                                        {context.Int.value("9223372036854775807"), context.Int.value("1")});
+      auto sum = context.SizedArray.sum(a->expr(), integer(context, "0"), integer(context, "2"));
+      EXPECT_TRUE(context.eval(sum)->sy_equals(sum));
+    }
+
     TEST(SizedArray, EvaluatesSelectStoreAndSize) {
       Context context;
       auto array = context.SizedArray.value(context.Int.sort(), {context.Int.value("10"), context.Int.value("20")});
@@ -74,7 +123,8 @@ namespace termface::core {
       EXPECT_TRUE(stored_value->elements().at(0)->equals(context.Int.value("10")));
       EXPECT_TRUE(stored_value->elements().at(1)->equals(context.Int.value("30")));
 
-      auto unchanged = context.eval(context.SizedArray.store(expression, integer(context, "2"), integer(context, "30")));
+      auto unchanged =
+              context.eval(context.SizedArray.store(expression, integer(context, "2"), integer(context, "30")));
       EXPECT_TRUE(value_of(unchanged)->equals(array));
     }
 

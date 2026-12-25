@@ -46,8 +46,7 @@ namespace termface::solvers::z3 {
     ::z3::expr _make_tracking_label();
     void _invalidate_last_result();
     void _save_unsat_core(const std::vector<TrackedExpression> &assumptions);
-    core::Expr _find_original(const ::z3::expr &encoded,
-                              const std::vector<TrackedExpression> &assumptions) const;
+    core::Expr _find_original(const ::z3::expr &encoded, const std::vector<TrackedExpression> &assumptions) const;
 
     core::Context &_context;
     ::z3::context _z3_context;

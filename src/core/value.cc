@@ -212,8 +212,7 @@ namespace termface::core {
   bool RealValue::equals(const Value &other) const {
     auto real = std::dynamic_pointer_cast<RealValue>(other);
     return real && _negative == real->_negative &&
-           _multiply_digits(_numerator, real->_denominator) ==
-                   _multiply_digits(real->_numerator, _denominator);
+           _multiply_digits(_numerator, real->_denominator) == _multiply_digits(real->_numerator, _denominator);
   }
 
   std::string RealValue::to_string() const {
@@ -310,8 +309,7 @@ namespace termface::core {
   }
 
   //*-- SizedArrayValue
-  SizedArrayValue::SizedArrayValue(std::shared_ptr<SizedArraySort> sort, std::vector<Value> elements,
-                                   Context &context)
+  SizedArrayValue::SizedArrayValue(std::shared_ptr<SizedArraySort> sort, std::vector<Value> elements, Context &context)
       : ValueR(context), _sort(std::move(sort)), _elements(std::move(elements)) {
     if(!_sort) { throw std::invalid_argument("sized array sort is null"); }
     if(&_sort->context() != &context) { throw std::invalid_argument("sized array sort belongs to another context"); }

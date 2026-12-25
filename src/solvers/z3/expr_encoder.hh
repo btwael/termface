@@ -46,10 +46,8 @@ namespace termface::solvers::z3 {
     const DatatypeOperation *datatype_operation(const ::z3::func_decl &declaration) const;
 
     std::shared_ptr<core::SizedArraySort> sized_array_sort(const ::z3::sort &sort) const;
-    ::z3::expr sized_array_data(const ::z3::expr &value,
-                                const std::shared_ptr<core::SizedArraySort> &sort);
-    ::z3::expr sized_array_size(const ::z3::expr &value,
-                                const std::shared_ptr<core::SizedArraySort> &sort);
+    ::z3::expr sized_array_data(const ::z3::expr &value, const std::shared_ptr<core::SizedArraySort> &sort);
+    ::z3::expr sized_array_size(const ::z3::expr &value, const std::shared_ptr<core::SizedArraySort> &sort);
 
     core::Expr original_constant(const ::z3::expr &constant) const;
     core::Expr original_function(const ::z3::func_decl &function) const;
